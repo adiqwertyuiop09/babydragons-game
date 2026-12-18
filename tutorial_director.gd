@@ -514,7 +514,37 @@ func _tick_respawns(delta: float) -> void:
 
 # --- Stations --------------------------------------------------------------
 
+func _is_touch_mode() -> bool:
+	return OS.has_feature("android") or DisplayServer.is_touchscreen_available()
+
+
 func _bind(action: String) -> String:
+	if _is_touch_mode():
+		match action:
+			"move_left":
+				return "Pad Left"
+			"move_right":
+				return "Pad Right"
+			"aim_up":
+				return "Pad Up"
+			"drop_down", "crouch":
+				return "Pad Down"
+			"jump":
+				return "Jump"
+			"run":
+				return "Run"
+			"shoot":
+				return "Milk"
+			"melee":
+				return "Hit"
+			"dash":
+				return "Dash"
+			"interact":
+				return "Interact"
+			"gear":
+				return "Gear"
+			"pause":
+				return "Pause"
 	return "%s / %s" % [
 		InputSettings.binding_label(action),
 		InputSettings.gamepad_binding_label(action)
@@ -573,13 +603,21 @@ func _station_cards(id: String) -> Array[String]:
 				"Boots: Double Jump adds a midair jump. Long Dash makes your dash travel farther.",
 				"Body: Glide lets you hold Jump to float slowly down. Wall Climb lets you cling to walls and jump off them.",
 				"Weapon Charm: Charged Attack holds Melee for a 2-damage hit. Split Shot fires three shots in a wide fan.",
-				"Press Tab to open your Gear screen, pick one item in each slot, then close it with Tab again."
+				(
+					"Tap Gear at the top-right to open your Gear screen, pick one item in each slot, then tap Back to close it."
+					if _is_touch_mode()
+					else "Press Tab to open your Gear screen, pick one item in each slot, then close it with Tab again."
+				)
 			]
 		"spikes":
 			return [
 				"Careful! Spikes hurt and cost a heart. Red flashing signs mean danger — jump over the little patch first.",
 				"But spikes can help you! Fall onto them while holding %s and pressing %s — you'll bounce right off and keep going." % [_bind("drop_down"), _bind("melee")],
-				"I'll hold your gear for this test. Bounce across the spike beds with Down + Melee to finish!"
+				(
+					"I'll hold your gear for this test. Bounce across the spike beds with Pad Down + Hit to finish!"
+					if _is_touch_mode()
+					else "I'll hold your gear for this test. Bounce across the spike beds with Down + Melee to finish!"
+				)
 			]
 	return []
 
@@ -849,11 +887,23 @@ func _update_prompt_text() -> void:
 			var filled := _slots_filled()
 			if is_instance_valid(gameplay.gear_screen):
 				if filled >= 3:
-					_set_prompt(title, "Close the Gear screen with Tab to continue.")
+					_set_prompt(
+						title,
+						"Tap Back to close the Gear screen and continue."
+						if _is_touch_mode()
+						else "Close the Gear screen with Tab to continue."
+					)
 				else:
 					_set_prompt(title, "Equip one item in each slot (%d/3)." % filled)
 			else:
-				_set_prompt(title, "Press Tab to open Gear, equip one item in each slot, then close it (%d/3)." % filled)
+				_set_prompt(
+					title,
+					(
+						"Tap Gear to open Gear, equip one item in each slot, then tap Back (%d/3)." % filled
+						if _is_touch_mode()
+						else "Press Tab to open Gear, equip one item in each slot, then close it (%d/3)." % filled
+					)
+				)
 		"spikes":
 			_set_prompt(title, "Fall onto spikes while holding %s + pressing %s to bounce. Cross both beds! Bounces: %d" % [
 				_bind("drop_down"), _bind("melee"), bounce_count

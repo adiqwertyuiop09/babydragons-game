@@ -12,3 +12,8 @@ func _ready() -> void:
 func _return_to_menu() -> void:
 	GameState.paused = false
 	get_tree().change_scene_to_file("res://menu.tscn")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_return_to_menu()

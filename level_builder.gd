@@ -1144,11 +1144,11 @@ func _make_sign_sprite(texture: Texture2D, sign_scale: float, sign_z: int) -> Sp
 
 
 func _load_sign_texture(path: String) -> Texture2D:
-	var image := Image.load_from_file(ProjectSettings.globalize_path(path))
-	if image == null or image.is_empty():
+	var texture := ResourceLoader.load(path) as Texture2D
+	if texture == null:
 		push_warning("Unable to load sign texture: %s" % path)
 		return null
-	return ImageTexture.create_from_image(image)
+	return texture
 
 
 func _add_bridge_warning_sign(ground_x: float, ground_y: float, bridge_center_x: float) -> void:
@@ -1273,14 +1273,15 @@ func _create_hazard_thorns(hazard_width: float) -> Node2D:
 static func _hazard_thorns_texture() -> Texture2D:
 	if _thorns_art_texture != null and is_instance_valid(_thorns_art_texture):
 		return _thorns_art_texture
-	var file := FileAccess.open(HAZARD_THORNS_SHEET_PATH, FileAccess.READ)
-	if file == null:
+	var source := ResourceLoader.load(HAZARD_THORNS_SHEET_PATH) as Texture2D
+	if source == null:
 		return null
-	var image := Image.new()
-	if image.load_png_from_buffer(file.get_buffer(file.get_length())) != OK:
+	var source_image := source.get_image()
+	if source_image == null or source_image.is_empty():
 		return null
-	if image.is_empty():
-		return null
+	var image := source_image.duplicate() as Image
+	if image.is_compressed():
+		image.decompress()
 	var cropped := image.get_region(HAZARD_THORNS_ART_RECT)
 	if cropped == null or cropped.is_empty():
 		return null
@@ -1419,20 +1420,27 @@ static var _tree_textures: Array[Texture2D] = []
 static func tree_textures() -> Array[Texture2D]:
 	if not _tree_textures.is_empty():
 		return _tree_textures
-	var image := Image.load_from_file(ProjectSettings.globalize_path(TREE_SHEET_PATH))
-	if image == null or image.is_empty():
+	var source := ResourceLoader.load(TREE_SHEET_PATH) as Texture2D
+	if source == null:
 		return _tree_textures
+	var source_image := source.get_image()
+	if source_image == null or source_image.is_empty():
+		return _tree_textures
+	var image := source_image.duplicate() as Image
+	if image.is_compressed():
+		image.decompress()
 	var width := image.get_width()
 	var height := image.get_height()
-	for y in range(height):
-		for x in range(width):
-			var colour := image.get_pixel(x, y)
-			if (
-				colour.r < TREE_BLACK_CUTOFF
-				and colour.g < TREE_BLACK_CUTOFF
-				and colour.b < TREE_BLACK_CUTOFF
-			):
-				image.set_pixel(x, y, Color(colour.r, colour.g, colour.b, 0.0))
+	if image.get_pixel(0, 0).a > 0.02:
+		for y in range(height):
+			for x in range(width):
+				var colour := image.get_pixel(x, y)
+				if (
+					colour.r < TREE_BLACK_CUTOFF
+					and colour.g < TREE_BLACK_CUTOFF
+					and colour.b < TREE_BLACK_CUTOFF
+				):
+					image.set_pixel(x, y, Color(colour.r, colour.g, colour.b, 0.0))
 	var split := _tree_split_column(image)
 	for side in range(2):
 		var begin := 0 if side == 0 else split
@@ -1450,11 +1458,14 @@ static func tree_textures() -> Array[Texture2D]:
 static func _tree_split_column(image: Image) -> int:
 	var width := image.get_width()
 	var height := image.get_height()
-	var best_centre := floori(float(width) / 2.0)
+	var used := image.get_used_rect()
+	var scan_begin := maxi(used.position.x, 0)
+	var scan_end := mini(used.end.x, width)
+	var best_centre := floori(float(scan_begin + scan_end) / 2.0)
 	var best_len := 0
 	var run_start := -1
-	for x in range(width + 1):
-		var empty := x < width
+	for x in range(scan_begin, scan_end + 1):
+		var empty := x < scan_end
 		if empty:
 			for y in range(height):
 				if image.get_pixel(x, y).a > 0.02:
@@ -1465,7 +1476,7 @@ static func _tree_split_column(image: Image) -> int:
 				run_start = x
 		elif run_start >= 0:
 			var run_len := x - run_start
-			if run_len > best_len:
+			if run_start > scan_begin and x < scan_end and run_len > best_len:
 				best_len = run_len
 				best_centre = run_start + floori(float(run_len) / 2.0)
 			run_start = -1

@@ -1,5 +1,7 @@
 extends Node
 
+signal touch_sensitivity_changed(value: float)
+
 const SETTINGS_PATH := "user://game_settings.cfg"
 const SETTINGS_SECTION := "settings"
 
@@ -74,11 +76,12 @@ func apply_settings() -> void:
 	_set_bus_volume("Master", volume)
 	_set_bus_volume("Music", music_volume)
 	_set_bus_volume("SFX", sfx_volume)
-	DisplayServer.window_set_mode(
-		DisplayServer.WINDOW_MODE_FULLSCREEN
-		if fullscreen
-		else DisplayServer.WINDOW_MODE_WINDOWED
-	)
+	if not OS.has_feature("android") and not OS.has_feature("ios"):
+		DisplayServer.window_set_mode(
+			DisplayServer.WINDOW_MODE_FULLSCREEN
+			if fullscreen
+			else DisplayServer.WINDOW_MODE_WINDOWED
+		)
 
 
 func _set_bus_volume(bus_name: String, value: float) -> void:
@@ -115,6 +118,7 @@ func set_fullscreen(enabled: bool) -> void:
 
 func set_touch_sensitivity(value: float) -> void:
 	touch_sensitivity = clampf(value, 0.75, 1.25)
+	touch_sensitivity_changed.emit(touch_sensitivity)
 	save_settings()
 
 

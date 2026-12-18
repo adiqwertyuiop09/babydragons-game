@@ -27,9 +27,9 @@ const SHOT := preload("res://milk_shot.tscn")
 const FLAT := preload("res://flat_visuals.gd")
 const HURT_TINT := Color(1.0, 0.35, 0.25, 1.0)
 const BABY_DRAGON_ATLAS_PATH := "res://assets/sprites/baby_dragon/baby_dragon_atlas.png"
-const ATLAS_CELL_SIZE := Vector2(552.0, 472.0)
-const ATLAS_FEET_OFFSET := Vector2(0.0, -184.0)
-const ATLAS_CHARACTER_HEIGHT := 400.0
+const ATLAS_CELL_SIZE := Vector2(276.0, 236.0)
+const ATLAS_FEET_OFFSET := Vector2(0.0, -92.0)
+const ATLAS_CHARACTER_HEIGHT := 200.0
 const CHARACTER_RENDER_HEIGHT := 143.0
 const SPRITE_GROUND_NUDGE := 3.0
 const SHOOT_ANIMATION_DURATION := 0.36
@@ -166,7 +166,10 @@ func _ready() -> void:
 	_animation_frames["hurt_knockdown"] = _build_atlas_frames("hurt_knockdown", 5, 5, false, 10.0)
 	_animation_frames["hurt"] = _animation_frames["hurt_damage"] + _animation_frames["hurt_knockdown"]
 	var life_loss_frames: Array = _animation_frames["hurt_damage"].duplicate()
-	life_loss_frames.append(_animation_frames["hurt_knockdown"][4])
+	if _animation_frames["hurt_knockdown"].size() > 4:
+		life_loss_frames.append(_animation_frames["hurt_knockdown"][4])
+	elif not _animation_frames["hurt_knockdown"].is_empty():
+		life_loss_frames.append(_animation_frames["hurt_knockdown"][-1])
 	_animation_frames["life_loss"] = life_loss_frames
 	_animation_frames["melee"] = _build_atlas_frames("melee", 6, 4, false, 14.0)
 	_animation_frames["melee_charged"] = _build_atlas_frames("melee_charged", 7, 3, true, 8.0)
@@ -304,18 +307,11 @@ func _build_atlas_frames(
 	if frame_count <= 0:
 		return []
 	if _atlas_texture == null:
-		var atlas_file := FileAccess.open(BABY_DRAGON_ATLAS_PATH, FileAccess.READ)
-		if atlas_file == null:
-			push_warning("Could not open player animation atlas: %s" % BABY_DRAGON_ATLAS_PATH)
+		var loaded_atlas := ResourceLoader.load(BABY_DRAGON_ATLAS_PATH) as Texture2D
+		if loaded_atlas == null:
+			push_warning("Could not load player animation atlas: %s" % BABY_DRAGON_ATLAS_PATH)
 			return []
-		var atlas_image := Image.new()
-		var image_error := atlas_image.load_png_from_buffer(
-			atlas_file.get_buffer(atlas_file.get_length())
-		)
-		if image_error != OK:
-			push_warning("Could not decode player animation atlas PNG (error %d)" % image_error)
-			return []
-		_atlas_texture = ImageTexture.create_from_image(atlas_image)
+		_atlas_texture = loaded_atlas
 	var atlas := _atlas_texture
 	_player_sprite_frames.add_animation(animation_name)
 	_player_sprite_frames.set_animation_loop(animation_name, loop)

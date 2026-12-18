@@ -47,6 +47,8 @@ func _ready() -> void:
 	colorblind_picker.add_item("Deuteranopia")
 	colorblind_picker.add_item("Tritanopia")
 	$Close.pressed.connect(close)
+	if OS.has_feature("android") or OS.has_feature("ios"):
+		fullscreen_toggle.visible = false
 	refresh()
 
 

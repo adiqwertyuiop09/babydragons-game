@@ -1717,24 +1717,28 @@ func _add_action_frames(animation_name: StringName, sheet_path: String) -> void:
 static func _load_spider_sheet(path: String) -> Texture2D:
 	if _spider_sheet_cache.has(path):
 		return _spider_sheet_cache[path] as Texture2D
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
+	var source := ResourceLoader.load(path) as Texture2D
+	if source == null:
 		return null
-	var image := Image.new()
-	if image.load_png_from_buffer(file.get_buffer(file.get_length())) != OK:
-		return null
-	if image.is_empty():
-		return null
-	if path.begins_with("res://assets/sprites/enemies/spider_"):
-		var original_width := image.get_width()
-		var original_height := image.get_height()
-		var pixel_block := 8 if path == SPIDER_WALK_SHEET_PATH else 6
-		image.resize(
-			maxi(int(original_width / pixel_block), 1),
-			maxi(int(original_height / pixel_block), 1),
-			Image.INTERPOLATE_NEAREST
-		)
-		image.resize(original_width, original_height, Image.INTERPOLATE_NEAREST)
+	if not path.begins_with("res://assets/sprites/enemies/spider_"):
+		_spider_sheet_cache[path] = source
+		return source
+	var source_image := source.get_image()
+	if source_image == null or source_image.is_empty():
+		_spider_sheet_cache[path] = source
+		return source
+	var image := source_image.duplicate() as Image
+	if image.is_compressed():
+		image.decompress()
+	var original_width := image.get_width()
+	var original_height := image.get_height()
+	var pixel_block := 8 if path == SPIDER_WALK_SHEET_PATH else 6
+	image.resize(
+		maxi(int(original_width / pixel_block), 1),
+		maxi(int(original_height / pixel_block), 1),
+		Image.INTERPOLATE_NEAREST
+	)
+	image.resize(original_width, original_height, Image.INTERPOLATE_NEAREST)
 	var texture := ImageTexture.create_from_image(image)
 	_spider_sheet_cache[path] = texture
 	return texture

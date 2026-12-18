@@ -116,6 +116,11 @@ func _return_to_menu() -> void:
 	get_tree().change_scene_to_file("res://menu.tscn")
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_return_to_menu()
+
+
 func _format_time(seconds: float) -> String:
 	var whole_seconds := maxi(0, floori(seconds))
 	return "%02d:%02d" % [floori(float(whole_seconds) / 60.0), whole_seconds % 60]

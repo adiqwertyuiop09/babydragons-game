@@ -240,6 +240,7 @@ func _ready() -> void:
 	tutorial_mode = GameState.tutorial_requested
 	GameState.tutorial_requested = false
 	$HUD/PausePanel/Resume.pressed.connect(_on_resume_pressed)
+	$HUD/PausePanel/Gear.pressed.connect(_on_pause_gear_pressed)
 	$HUD/PausePanel/Settings.pressed.connect(_on_pause_settings_pressed)
 	$HUD/PausePanel/Menu.pressed.connect(_on_menu_pressed)
 	pause_settings.closed.connect(_on_pause_settings_closed)
@@ -270,8 +271,19 @@ func _ready() -> void:
 	# the story card, shop, tutorial, pause, game over, rescue and toast match.
 	UiTheme.apply_pixel_ui(story_card)
 	_apply_hud_theme()
-	if DisplayServer.is_touchscreen_available():
+	if OS.has_feature("android") or DisplayServer.is_touchscreen_available():
 		_last_input_device = "touch"
+		tutorial_text.text = (
+			"Left Pad: move, push Up to aim up, Down to duck / drop / aim down\n"
+			+ "Jump: jump; hold in midair to glide (Glide)\n"
+			+ "Double Jump Boots unlock one midair jump\n"
+			+ "Push toward a wall to cling and wall-jump (Wall Climb)\n"
+			+ "Milk: fire (hold to charge Milk Laser)   Hit: melee\n"
+			+ "Dash: quick burst   Run: toggle sprint\n"
+			+ "Interact: talk / shop / rescue   Gear: swap augments"
+		)
+	if OS.has_feature("android"):
+		DisplayServer.screen_set_keep_on(true)
 	player.add_to_group("player")
 	ability_icons.setup(player)
 	player.changed.connect(update_hud)
@@ -306,6 +318,7 @@ func _ready() -> void:
 		tutorial_director.start(self)
 		AudioManager.play_music(level_data.music_track)
 		update_hud()
+		_sync_touch_controls()
 		return
 	if not GameState.tutorial_seen:
 		tutorial_panel.visible = true
@@ -319,6 +332,7 @@ func _ready() -> void:
 	if GameState.lives <= 0:
 		player.disable_for_game_over()
 		_show_game_over()
+	_sync_touch_controls()
 
 ## Hands every HUD control the shared UiTheme and styles the dialog titles and
 ## world-space HUD text, so all game dialogs share one palette.
@@ -1412,6 +1426,10 @@ func _open_gear_screen() -> void:
 func _on_gear_screen_closed(overlay: Control) -> void:
 	if gear_screen == overlay:
 		gear_screen = null
+	if GameState.paused and not shop_panel.visible and not story_card.visible and not tutorial_panel.visible and not $HUD/GameOver.visible:
+		$HUD/PausePanel.visible = true
+		$HUD/PausePanel/Gear.grab_focus()
+	_sync_touch_controls()
 
 
 func show_hint(message: String) -> void:
@@ -2009,6 +2027,7 @@ func kill_all_entities() -> void:
 			on_enemy_defeated()
 
 func _process(_delta: float) -> void:
+	_sync_touch_controls()
 	_update_area_backdrop()
 	_update_dialogue_reveal(_delta)
 	_update_interact_bubble()
@@ -2811,12 +2830,53 @@ func _trigger_hit_stop(intensity: float) -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	if OS.has_feature("android"):
+		DisplayServer.screen_set_keep_on(false)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			_handle_android_back()
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
+			if is_instance_valid(touch_controls) and touch_controls.has_method("release_all_actions"):
+				touch_controls.release_all_actions(false)
+			if OS.has_feature("android") and not _has_active_modal() and not _game_over_active:
+				toggle_pause()
+
+
+func _handle_android_back() -> void:
+	if is_instance_valid(gear_screen):
+		gear_screen.call("close")
+		return
+	if pause_settings.visible:
+		pause_settings.close()
+		return
+	if shop_panel.visible:
+		_close_shop()
+		return
+	if tutorial_panel.visible:
+		_close_tutorial()
+		return
+	if boss_arena_state == BOSS_ARENA_CUTSCENE and story_card.visible:
+		_skip_boss_cutscene()
+		return
+	if story_card.visible:
+		_close_story_card()
+		return
+	if not $HUD/GameOver.visible and not $HUD/Rescue.visible:
+		toggle_pause()
 func toggle_pause() -> void:
 	GameState.paused = not GameState.paused
 	$HUD/PausePanel.visible = GameState.paused
 	if not GameState.paused:
 		# Leaving the pause menu also leaves Settings, which is drawn over it.
 		pause_settings.visible = false
+
+func _on_pause_gear_pressed() -> void:
+	$HUD/PausePanel.visible = false
+	_open_gear_screen()
+	_sync_touch_controls()
 
 ## Settings from the pause menu is the same scene the main menu shows. The game
 ## stays paused and the pause panel stays behind it, so Back returns to pausing.
@@ -2837,6 +2897,47 @@ func _on_touch_pause() -> void:
 		_close_shop()
 	else:
 		toggle_pause()
+
+func _on_touch_gear() -> void:
+	_toggle_gear_screen()
+
+func _has_active_modal() -> bool:
+	return (
+		GameState.paused
+		or shop_panel.visible
+		or story_card.visible
+		or tutorial_panel.visible
+		or pause_settings.visible
+		or $HUD/PausePanel.visible
+		or $HUD/GameOver.visible
+		or $HUD/Rescue.visible
+		or is_instance_valid(gear_screen)
+	)
+
+func _has_nearby_interactable() -> bool:
+	if level_data == null or not is_instance_valid(player):
+		return false
+	if level_data.has_shop and player.global_position.distance_to(shop_position) < 290.0:
+		return true
+	if (
+		level_data.has_daddy
+		and not daddy_rescued
+		and player.global_position.x >= level_length - RESCUE_TRIGGER_DISTANCE - 120.0
+	):
+		return true
+	for key in story_npc_actors:
+		var npc := story_npc_actors[key] as Node2D
+		if is_instance_valid(npc) and player.global_position.distance_to(npc.global_position) < 260.0:
+			return true
+	return false
+
+func _sync_touch_controls() -> void:
+	if not is_instance_valid(touch_controls):
+		return
+	if touch_controls.has_method("set_suppressed"):
+		touch_controls.set_suppressed(_has_active_modal())
+	if touch_controls.has_method("set_interact_available"):
+		touch_controls.set_interact_available(_has_nearby_interactable())
 
 func _on_resume_pressed() -> void:
 	toggle_pause()

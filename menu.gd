@@ -199,6 +199,33 @@ func _update_continue_label() -> void:
 		DIFFICULTY_NAMES[clampi(GameState.difficulty, 0, 2)]
 	]
 
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_WM_GO_BACK_REQUEST:
+		return
+	if not _rebinding_action.is_empty():
+		_cancel_rebinding()
+		return
+	if settings_panel.visible:
+		close_settings()
+		return
+	if controls_panel.visible:
+		close_controls()
+		return
+	if picker_panel.visible:
+		close_difficulty_picker()
+		return
+	if level_select_panel.visible:
+		close_level_select()
+		return
+	if $Story.visible:
+		$Story.visible = false
+		$VBox.visible = true
+		$VBox/Start.grab_focus()
+		return
+	if OS.has_feature("android"):
+		get_tree().quit()
+
+
 func open_controls() -> void:
 	_rebinding_action = ""
 	_rebinding_device = ""
@@ -207,7 +234,11 @@ func open_controls() -> void:
 	controls_panel.visible = true
 	level_select_panel.visible = false
 	settings_panel.visible = false
-	controls_status.text = "Choose a keyboard or gamepad binding. Backspace cancels."
+	controls_status.text = (
+		"Choose a keyboard or gamepad binding. Tap Back or press Backspace to cancel."
+		if OS.has_feature("android") or DisplayServer.is_touchscreen_available()
+		else "Choose a keyboard or gamepad binding. Backspace cancels."
+	)
 	_update_binding_buttons()
 
 func open_settings() -> void:
@@ -281,9 +312,14 @@ func _style_compact_binding_button(button: Button) -> void:
 func _begin_rebinding(action: String, device: String) -> void:
 	_rebinding_action = action
 	_rebinding_device = device
+	var cancel_hint := (
+		"Tap Back or press Backspace to cancel."
+		if OS.has_feature("android") or DisplayServer.is_touchscreen_available()
+		else "Backspace cancels."
+	)
 	controls_status.text = (
-		"Press a %s input for %s. Backspace cancels."
-		% [device, action.replace("_", " ").capitalize()]
+		"Press a %s input for %s. %s"
+		% [device, action.replace("_", " ").capitalize(), cancel_hint]
 	)
 	_update_binding_buttons()
 
